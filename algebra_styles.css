@@ -5,6 +5,7 @@ body {
   padding: 0;
   min-height: 100vh;
   position: relative;
+  overflow-x: hidden;
 }
 header, footer {
   text-align: center;
@@ -96,4 +97,124 @@ canvas {
 @media (max-width: 950px) {
   main { padding: 12px; }
   .card { padding: 10px 4px 8px 4px; }
+}
+
+.eyebrow {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.input-row {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.input-row input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.error {
+  min-height: 1.25rem;
+  color: #ffb4b4;
+  text-align: center;
+  font-weight: 700;
+}
+.analysis-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.analysis-results div {
+  padding: 0.65rem;
+  border-radius: 0.5rem;
+  background: rgba(126,203,255,0.12);
+}
+.analysis-results dt {
+  color: #7ecbff;
+  font-size: 0.78rem;
+}
+.analysis-results dd {
+  margin: 0.15rem 0 0;
+  color: #fff;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.steps {
+  color: #d7efff;
+  background: rgba(126,203,255,0.08);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+.steps p {
+  margin: 0.35rem 0;
+}
+.graph-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(180px, 0.6fr);
+  gap: 1rem;
+  align-items: start;
+}
+#function-plot {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  background: #1a2233;
+}
+#function-plot .axis,
+#function-plot .grid,
+#function-plot .curve {
+  fill: none;
+  stroke: #7ecbff;
+  stroke-width: 1;
+}
+#function-plot .grid {
+  stroke: #405a7a;
+  stroke-width: 0.7;
+}
+#function-plot .curve {
+  stroke: #ffd166;
+  stroke-width: 3;
+}
+.table-wrap {
+  max-height: 260px;
+  overflow: auto;
+}
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #fff;
+  background: rgba(255,255,255,0.08);
+}
+.table-wrap th,
+.table-wrap td {
+  border: 1px solid #405a7a;
+  padding: 0.35rem 0.45rem;
+  text-align: right;
+}
+@media (max-width: 700px) {
+  main {
+    width: auto;
+    margin: 12px 8px;
+    padding: 8px;
+  }
+  .card {
+    margin-bottom: 18px;
+  }
+  .input-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .input-row input,
+  .input-row button {
+    width: 100%;
+  }
+  .analysis-results {
+    grid-template-columns: 1fr;
+  }
+  .graph-layout {
+    grid-template-columns: 1fr;
+  }
 }

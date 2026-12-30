@@ -1,151 +1,287 @@
-// --- Calculadora de Funciones Cuadráticas ---
-function solveQuadratic() {
-  const a = parseFloat(document.getElementById('a').value);
-  const b = parseFloat(document.getElementById('b').value);
-  const c = parseFloat(document.getElementById('c').value);
-  let result = '';
-  if (isNaN(a) || isNaN(b) || isNaN(c)) {
-    result = 'Por favor, ingresa todos los coeficientes.';
-    document.getElementById('quad-result').textContent = result;
-    return;
-  }
-  const disc = b*b - 4*a*c;
-  let x1, x2;
-  if (disc > 0) {
-    x1 = (-b + Math.sqrt(disc)) / (2*a);
-    x2 = (-b - Math.sqrt(disc)) / (2*a);
-    result = `Raíces reales: x₁ = ${x1.toFixed(3)}, x₂ = ${x2.toFixed(3)}`;
-  } else if (disc === 0) {
-    x1 = -b / (2*a);
-    result = `Raíz doble: x = ${x1.toFixed(3)}`;
-  } else {
-    result = 'No hay raíces reales.';
-  }
-  document.getElementById('quad-result').textContent = result;
-  plotQuadratic(a, b, c);
-}
+(function () {
+  "use strict";
 
-function plotQuadratic(a, b, c) {
-  const ctx = document.getElementById('quad-plot').getContext('2d');
-  if (window.quadChart) window.quadChart.destroy();
-  const xs = [], ys = [];
-  for (let x = -10; x <= 10; x += 0.2) {
-    xs.push(x);
-    ys.push(a*x*x + b*x + c);
+  function freezeNode(node) {
+    Object.freeze(node);
+    return node;
   }
-  window.quadChart = new Chart(ctx, {
-    type: 'line',
-    data: { labels: xs, datasets: [{ label: 'f(x)', data: ys, borderColor: '#7ecbff', fill: false }] },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false }, title: { display: true, text: 'Gráfica de la función cuadrática' } },
-      scales: { x: { title: { display: true, text: 'x' } }, y: { title: { display: true, text: 'f(x)' } } }
+  function node(type, properties) {
+    const result = { type: type };
+    Object.keys(properties).forEach(function (key) { result[key] = properties[key]; });
+    return freezeNode(result);
+  }
+
+  function parseExpression(source) {
+    if (typeof source !== "string" || !source.trim()) throw new Error("Enter an expression.");
+    let text = source.replace(/\s+/g, "");
+    let position = 0;
+    function peek() { return text[position]; }
+    function consume(value) {
+      if (peek() !== value) throw new Error("Expected '" + value + "' at position " + position + ".");
+      position++;
     }
-  });
-}
+    function parsePrimary() {
+      const match = text.slice(position).match(/^(\d*\.?\d+(?:e[+-]?\d+)?|x|pi|e|[a-z]+)/i);
+      if (!match) throw new Error("Unexpected symbol at position " + position + ".");
+      position += match[0].length;
+      const token = match[0].toLowerCase();
+      if (/^\d/.test(token)) return node("number", { value: Number(token) });
+      if (token === "pi") return node("number", { value: Math.PI });
+      if (token === "e") return node("constant", { name: "e" });
+      if (token === "x") return node("variable", { name: "x" });
+      if (["sin", "cos", "tan", "sqrt", "ln", "exp", "abs"].includes(token)) {
+        if (peek() !== "(") throw new Error("Function " + token + " requires parentheses.");
+        consume("(");
+        const argument = parseExpressionInner();
+        consume(")");
+        return node("call", { name: token, argument: argument });
+      }
+      throw new Error("Unknown symbol '" + token + "'.");
+    }
+    function parseExpressionInner() { return parseAdditive(); }
+    function parseAdditive() {
+      let left = parseMultiplicative();
+      while (peek() === "+" || peek() === "-") {
+        const operator = peek(); position++;
+        left = node("binary", { operator: operator, left: left, right: parseMultiplicative() });
+      }
+      return left;
+    }
+    function parseMultiplicative() {
+      let left = parseUnary();
+      while (peek() === "*" || peek() === "/") {
+        const operator = peek(); position++;
+        left = node("binary", { operator: operator, left: left, right: parseUnary() });
+      }
+      return left;
+    }
+    function parseUnary() {
+      if (peek() === "+" || peek() === "-") {
+        const operator = peek(); position++;
+        return node("unary", { operator: operator, argument: parseUnary() });
+      }
+      return parsePower();
+    }
+    function parsePower() {
+      let left = parsePrimary();
+      if (peek() === "^") {
+        position++;
+        left = node("binary", { operator: "^", left: left, right: parseUnary() });
+      }
+      return left;
+    }
 
-// --- Simulador de Sistemas de Ecuaciones Lineales (2x2) ---
-function solveLinearSystem() {
-  const a1 = parseFloat(document.getElementById('l-a1').value);
-  const b1 = parseFloat(document.getElementById('l-b1').value);
-  const c1 = parseFloat(document.getElementById('l-c1').value);
-  const a2 = parseFloat(document.getElementById('l-a2').value);
-  const b2 = parseFloat(document.getElementById('l-b2').value);
-  const c2 = parseFloat(document.getElementById('l-c2').value);
-  if ([a1,b1,c1,a2,b2,c2].some(isNaN)) {
-    document.getElementById('linear-result').textContent = 'Completa todos los coeficientes.';
-    return;
-  }
-  const det = a1*b2 - a2*b1;
-  if (det === 0) {
-    document.getElementById('linear-result').textContent = 'El sistema no tiene solución única.';
-    return;
-  }
-  const x = (c1*b2 - c2*b1) / det;
-  const y = (a1*c2 - a2*c1) / det;
-  document.getElementById('linear-result').textContent = `Solución: x = ${x.toFixed(3)}, y = ${y.toFixed(3)}`;
-}
+    const originalPrimary = parsePrimary;
+    function parsePrimaryPatched() {
+      if (peek() === "(") {
+        consume("(");
+        const inner = parseExpressionInner();
+        consume(")");
+        return inner;
+      }
+      return originalPrimary();
+    }
+    parsePrimary = parsePrimaryPatched;
 
-// --- Resolución Paso a Paso de Ecuaciones (ax + b = c) ---
-function solveStepByStep() {
-  const eq = document.getElementById('step-eq').value.replace(/\s+/g, '');
-  // Only supports equations of the form ax+b=c
-  const match = eq.match(/^([+-]?\d*)x([+-]\d+)?=(.+)$/);
-  if (!match) {
-    document.getElementById('step-result').textContent = 'Unsupported format. Example: 2x+3=7';
-    return;
-  }
-  let a = match[1] === '' || match[1] === '+' ? 1 : match[1] === '-' ? -1 : parseFloat(match[1]);
-  let b = match[2] ? parseFloat(match[2]) : 0;
-  let c = parseFloat(match[3]);
-  let steps = `Equation: ${a}x + ${b} = ${c}\n`;
-  steps += `Step 1: Subtract ${b} from both sides → ${a}x = ${c-b}\n`;
-  steps += `Step 2: Divide both sides by ${a} → x = ${(c-b)/a}`;
-  document.getElementById('step-result').textContent = steps;
-}
-
-// Animated moving moon background
-(function() {
-  const canvas = document.getElementById('moon-bg');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  let width = window.innerWidth;
-  let height = window.innerHeight;
-  canvas.width = width;
-  canvas.height = height;
-
-  function resize() {
-    width = window.innerWidth;
-    height = window.innerHeight;
-    canvas.width = width;
-    canvas.height = height;
-  }
-  window.addEventListener('resize', resize);
-
-  let t = 0;
-  function moonPath(t) {
-    // t: 0 to 1, full cycle
-    // Move in a gentle arc from left to right and back
-    const margin = 80;
-    const cx = width / 2;
-    const cy = height / 3;
-    const rx = (width / 2) - margin;
-    const ry = (height / 3) - margin;
-    // Angle: 0 to PI (left to right), then PI to 0 (right to left)
-    const angle = Math.PI * (1 - Math.abs(2 * t - 1));
-    const x = cx + rx * Math.cos(angle - Math.PI);
-    const y = cy + ry * Math.sin(angle - Math.PI);
-    return [x, y];
+    const ast = parseExpressionInner();
+    if (position !== text.length) throw new Error("Unexpected text at position " + position + ".");
+    return Object.freeze(ast);
   }
 
-  function drawMoon(x, y) {
-    ctx.save();
-    ctx.clearRect(0, 0, width, height);
-    // Moon glow
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, 48);
-    gradient.addColorStop(0, '#fffbe7');
-    gradient.addColorStop(0.5, '#e0e0e0');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.beginPath();
-    ctx.arc(x, y, 48, 0, 2 * Math.PI);
-    ctx.fillStyle = gradient;
-    ctx.fill();
-    // Moon core
-    ctx.beginPath();
-    ctx.arc(x, y, 28, 0, 2 * Math.PI);
-    ctx.fillStyle = '#f7f7f7';
-    ctx.shadowColor = '#fffbe7';
-    ctx.shadowBlur = 18;
-    ctx.fill();
-    ctx.restore();
+  function evaluate(ast, x) {
+    if (ast.type === "number") return ast.value;
+    if (ast.type === "constant") return ast.name === "e" ? Math.E : NaN;
+    if (ast.type === "variable") return x;
+    if (ast.type === "unary") {
+      const value = evaluate(ast.argument, x);
+      return ast.operator === "-" ? -value : value;
+    }
+    if (ast.type === "call") {
+      const value = evaluate(ast.argument, x);
+      if (ast.name === "sqrt" && value < 0) throw new Error("Domain error: square root of a negative number.");
+      if (ast.name === "ln" && value <= 0) throw new Error("Domain error: logarithm requires a positive argument.");
+      if (ast.name === "tan" && Math.abs(Math.cos(value)) < 1e-12) throw new Error("Domain error: tangent is undefined here.");
+      const functions = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, ln: Math.log, exp: Math.exp, abs: Math.abs };
+      return functions[ast.name](value);
+    }
+    const left = evaluate(ast.left, x);
+    const right = evaluate(ast.right, x);
+    if (ast.operator === "+") return left + right;
+    if (ast.operator === "-") return left - right;
+    if (ast.operator === "*") return left * right;
+    if (ast.operator === "/") {
+      if (right === 0) throw new Error("Domain error: division by zero.");
+      return left / right;
+    }
+    if (ast.operator === "^") {
+      const value = Math.pow(left, right);
+      if (!Number.isFinite(value)) throw new Error("Domain error: invalid exponentiation.");
+      return value;
+    }
+    throw new Error("Unknown AST operator.");
   }
 
-  function animateMoon() {
-    t += 0.0007;
-    if (t > 1) t = 0;
-    const [x, y] = moonPath(t);
-    drawMoon(x, y);
-    requestAnimationFrame(animateMoon);
+  function differentiate(ast, steps) {
+    if (ast.type === "number" || ast.type === "constant") {
+      steps.push("The derivative of a constant is 0.");
+      return node("number", { value: 0 });
+    }
+    if (ast.type === "variable") {
+      steps.push("The derivative of x is 1.");
+      return node("number", { value: 1 });
+    }
+    if (ast.type === "unary") {
+      const derivative = differentiate(ast.argument, steps);
+      return ast.operator === "-" ? node("unary", { operator: "-", argument: derivative }) : derivative;
+    }
+    if (ast.type === "binary") {
+      const left = ast.left, right = ast.right;
+      const dl = differentiate(left, steps);
+      const dr = differentiate(right, steps);
+      if (ast.operator === "+") {
+        steps.push("Sum rule: (u + v)' = u' + v'.");
+        return node("binary", { operator: "+", left: dl, right: dr });
+      }
+      if (ast.operator === "-") {
+        steps.push("Difference rule: (u - v)' = u' - v'.");
+        return node("binary", { operator: "-", left: dl, right: dr });
+      }
+      if (ast.operator === "*") {
+        steps.push("Product rule: (uv)' = u'v + uv'.");
+        return node("binary", { operator: "+", left: node("binary", { operator: "*", left: dl, right: right }), right: node("binary", { operator: "*", left: left, right: dr }) });
+      }
+      if (ast.operator === "/") {
+        steps.push("Quotient rule: (u/v)' = (u'v - uv')/v².");
+        const numerator = node("binary", { operator: "-", left: node("binary", { operator: "*", left: dl, right: right }), right: node("binary", { operator: "*", left: left, right: dr }) });
+        return node("binary", { operator: "/", left: numerator, right: node("binary", { operator: "^", left: right, right: node("number", { value: 2 }) }) });
+      }
+      if (ast.operator === "^" && right.type === "number") {
+        steps.push("Power rule: d/dx[u^n] = n u^(n-1) u'.");
+        const power = node("binary", { operator: "^", left: left, right: node("number", { value: right.value - 1 }) });
+        return node("binary", { operator: "*", left: node("number", { value: right.value }), right: node("binary", { operator: "*", left: power, right: dl }) });
+      }
+    }
+    if (ast.type === "call") {
+      const innerDerivative = differentiate(ast.argument, steps);
+      if (ast.name === "sin") { steps.push("Chain rule: d/dx sin(u) = cos(u)u'."); return node("binary", { operator: "*", left: node("call", { name: "cos", argument: ast.argument }), right: innerDerivative }); }
+      if (ast.name === "cos") { steps.push("Chain rule: d/dx cos(u) = -sin(u)u'."); return node("binary", { operator: "*", left: node("unary", { operator: "-", argument: node("call", { name: "sin", argument: ast.argument }) }), right: innerDerivative }); }
+      if (ast.name === "tan") { steps.push("Chain rule: d/dx tan(u) = u'/cos²(u)."); return node("binary", { operator: "/", left: innerDerivative, right: node("binary", { operator: "^", left: node("call", { name: "cos", argument: ast.argument }), right: node("number", { value: 2 }) }) }); }
+      if (ast.name === "sqrt") { steps.push("Chain rule: d/dx sqrt(u) = u'/(2sqrt(u))."); return node("binary", { operator: "/", left: innerDerivative, right: node("binary", { operator: "*", left: node("number", { value: 2 }), right: ast }) }); }
+      if (ast.name === "ln") { steps.push("Chain rule: d/dx ln(u) = u'/u."); return node("binary", { operator: "/", left: innerDerivative, right: ast.argument }); }
+      if (ast.name === "exp") { steps.push("Chain rule: d/dx exp(u) = exp(u)u'."); return node("binary", { operator: "*", left: ast, right: innerDerivative }); }
+      if (ast.name === "abs") { steps.push("For u != 0, d/dx |u| = sign(u)u'."); return node("binary", { operator: "*", left: node("call", { name: "abs", argument: ast.argument }), right: node("number", { value: 0 }) }); }
+    }
+    throw new Error("This AST form cannot be differentiated.");
   }
-  animateMoon();
+
+  function format(ast) {
+    if (ast.type === "number") return String(Number.isInteger(ast.value) ? ast.value : ast.value.toFixed(4));
+    if (ast.type === "constant") return ast.name;
+    if (ast.type === "variable") return "x";
+    if (ast.type === "unary") return ast.operator + format(ast.argument);
+    if (ast.type === "call") return ast.name + "(" + format(ast.argument) + ")";
+    const precedence = ast.operator === "+" || ast.operator === "-" ? 1 : ast.operator === "*" || ast.operator === "/" ? 2 : 3;
+    const left = ast.left.type === "binary" && (ast.left.operator === "+" || ast.left.operator === "-") && precedence > 1 ? "(" + format(ast.left) + ")" : format(ast.left);
+    const right = ast.right.type === "binary" ? "(" + format(ast.right) + ")" : format(ast.right);
+    return left + ast.operator + right;
+  }
+
+  function drawPlot(ast) {
+    const svg = document.getElementById("function-plot");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const ns = "http://www.w3.org/2000/svg";
+    const left = 42, right = 500, top = 16, bottom = 238;
+    const values = [];
+    let valid = true;
+    for (let i = 0; i <= 40; i++) {
+      const x = -10 + i * 0.5;
+      try { values.push({ x: x, y: evaluate(ast, x) }); }
+      catch (error) { valid = false; }
+    }
+    const finite = values.filter(function (point) { return Number.isFinite(point.y); });
+    let yMin = finite.length ? Math.min.apply(null, finite.map(function (point) { return point.y; })) : -10;
+    let yMax = finite.length ? Math.max.apply(null, finite.map(function (point) { return point.y; })) : 10;
+    if (yMin === yMax) { yMin--; yMax++; }
+    const sx = function (x) { return left + (x + 10) / 20 * (right - left); };
+    const sy = function (y) { return bottom - (y - yMin) / (yMax - yMin) * (bottom - top); };
+    function line(x1, y1, x2, y2, cls) {
+      const element = document.createElementNS(ns, "line");
+      element.setAttribute("x1", x1); element.setAttribute("y1", y1); element.setAttribute("x2", x2); element.setAttribute("y2", y2); element.setAttribute("class", cls);
+      svg.appendChild(element);
+    }
+    line(left, bottom, right, bottom, "axis"); line(left, top, left, bottom, "axis");
+    line(left, sy(0), right, sy(0), "grid"); line(sx(0), top, sx(0), bottom, "grid");
+    const visible = finite.filter(function (point) { return point.y >= yMin && point.y <= yMax; });
+    const path = document.createElementNS(ns, "polyline");
+    path.setAttribute("class", "curve");
+    path.setAttribute("points", visible.map(function (point) { return sx(point.x) + "," + sy(point.y); }).join(" "));
+    svg.appendChild(path);
+  }
+
+  window.AlgebraTools = Object.freeze({ parseExpression: parseExpression, evaluate: evaluate, differentiate: differentiate, format: format });
+
+  function analyzeExpression() {
+    try {
+      const ast = parseExpression(document.getElementById("expression").value);
+      const x = Number(document.getElementById("x-value").value);
+      if (!Number.isFinite(x)) throw new Error("Enter a finite value for x.");
+      const steps = [];
+      const derivative = differentiate(ast, steps);
+      const value = evaluate(ast, x);
+      const derivativeValue = evaluate(derivative, x);
+      document.getElementById("function-value").textContent = Number.isFinite(value) ? value.toFixed(6) : "undefined";
+      document.getElementById("derivative-form").textContent = format(derivative);
+      document.getElementById("derivative-value").textContent = Number.isFinite(derivativeValue) ? derivativeValue.toFixed(6) : "undefined";
+      document.getElementById("expression-error").textContent = "";
+      const stepsElement = document.getElementById("derivation-steps");
+      while (stepsElement.firstChild) stepsElement.removeChild(stepsElement.firstChild);
+      steps.forEach(function (step) {
+        const item = document.createElement("p");
+        item.textContent = step;
+        stepsElement.appendChild(item);
+      });
+      drawPlot(ast);
+      const table = document.getElementById("value-table");
+      while (table.firstChild) table.removeChild(table.firstChild);
+      for (let i = 0; i <= 20; i++) {
+        const sample = -10 + i;
+        let sampleValue;
+        try { sampleValue = evaluate(ast, sample).toFixed(4); } catch (error) { sampleValue = "undefined"; }
+        const row = document.createElement("tr");
+        const cx = document.createElement("td"); cx.textContent = String(sample);
+        const cy = document.createElement("td"); cy.textContent = sampleValue;
+        row.appendChild(cx); row.appendChild(cy); table.appendChild(row);
+      }
+    } catch (error) {
+      document.getElementById("expression-error").textContent = error.message;
+    }
+  }
+
+  function solveQuadratic() {
+    const a = Number(document.getElementById("a").value);
+    const b = Number(document.getElementById("b").value);
+    const c = Number(document.getElementById("c").value);
+    if (![a, b, c].every(Number.isFinite) || a === 0) {
+      document.getElementById("quad-result").textContent = "Enter finite coefficients with a != 0.";
+      return;
+    }
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) document.getElementById("quad-result").textContent = "No real roots; discriminant = " + disc.toFixed(4) + ".";
+    else if (disc === 0) document.getElementById("quad-result").textContent = "Double root: x = " + (-b / (2 * a)).toFixed(6) + ".";
+    else document.getElementById("quad-result").textContent = "Roots: x1 = " + ((-b + Math.sqrt(disc)) / (2 * a)).toFixed(6) + ", x2 = " + ((-b - Math.sqrt(disc)) / (2 * a)).toFixed(6) + ".";
+  }
+
+  function solveLinearSystem() {
+    const values = ["l-a1", "l-b1", "l-c1", "l-a2", "l-b2", "l-c2"].map(function (id) { return Number(document.getElementById(id).value); });
+    if (!values.every(Number.isFinite)) { document.getElementById("linear-result").textContent = "Enter all six coefficients."; return; }
+    const [a1, b1, c1, a2, b2, c2] = values;
+    const det = a1 * b2 - a2 * b1;
+    if (Math.abs(det) < 1e-12) { document.getElementById("linear-result").textContent = "No unique solution (determinant is zero)."; return; }
+    document.getElementById("linear-result").textContent = "x = " + ((c1 * b2 - c2 * b1) / det).toFixed(6) + ", y = " + ((a1 * c2 - a2 * c1) / det).toFixed(6) + ".";
+  }
+
+  document.getElementById("derive").addEventListener("click", analyzeExpression);
+  document.getElementById("solve-quadratic").addEventListener("click", solveQuadratic);
+  document.getElementById("solve-linear").addEventListener("click", solveLinearSystem);
+  analyzeExpression();
 })();
