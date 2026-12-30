@@ -11,12 +11,12 @@
     return freezeNode(result);
   }
 
-  const LIMITS = Object.freeze({ maxExpressionLength: 512, maxTokens: 256, maxAstDepth: 64 });
+  const LIMITS = Object.freeze({ maxExpressionLength: 200, maxTokens: 128, maxAstDepth: 24 });
 
   function parseExpression(source) {
     if (typeof source !== "string" || !source.trim()) throw new Error("Enter an expression.");
     if (source.length > LIMITS.maxExpressionLength) {
-      throw new Error("Expression exceeds the 512-character maximum.");
+      throw new Error("Expression exceeds the 200-character maximum.");
     }
     let text = source.replace(/\s+/g, "");
     let position = 0;
@@ -25,7 +25,7 @@
     function peek() { return text[position]; }
     function countToken() {
       tokenCount++;
-      if (tokenCount > LIMITS.maxTokens) throw new Error("Expression exceeds the 256-token maximum.");
+      if (tokenCount > LIMITS.maxTokens) throw new Error("Expression exceeds the 128-token maximum.");
     }
     function consume(value) {
       if (peek() !== value) throw new Error("Expected '" + value + "' at position " + position + ".");
@@ -38,7 +38,11 @@
       countToken();
       position += match[0].length;
       const token = match[0].toLowerCase();
-      if (/^\d/.test(token)) return node("number", { value: Number(token) });
+      if (/^\d/.test(token)) {
+        const value = Number(token);
+        if (!Number.isFinite(value)) throw new Error("Numeric literal must be finite.");
+        return node("number", { value: value });
+      }
       if (token === "pi") return node("number", { value: Math.PI });
       if (token === "e") return node("constant", { name: "e" });
       if (token === "x") return node("variable", { name: "x" });
@@ -55,7 +59,7 @@
       expressionDepth++;
       if (expressionDepth > LIMITS.maxAstDepth) {
         expressionDepth--;
-        throw new Error("Expression exceeds the 64-level nesting maximum.");
+        throw new Error("Expression exceeds the 24-level nesting maximum.");
       }
       try {
         return parseAdditive();
@@ -123,7 +127,7 @@
       const entry = stack.pop();
       const current = entry[0];
       const depth = entry[1];
-      if (depth > LIMITS.maxAstDepth) throw new Error("Expression exceeds the 64-level AST depth maximum.");
+      if (depth > LIMITS.maxAstDepth) throw new Error("Expression exceeds the 24-level AST depth maximum.");
       if (current.type === "binary") {
         stack.push([current.left, depth + 1], [current.right, depth + 1]);
       } else if (current.type === "unary" || current.type === "call") {
@@ -134,13 +138,17 @@
 
   function evaluate(ast, x, depth) {
     depth = depth || 1;
-    if (depth > LIMITS.maxAstDepth) throw new Error("Evaluation exceeds the 64-level AST depth maximum.");
-    if (ast.type === "number") return ast.value;
-    if (ast.type === "constant") return ast.name === "e" ? Math.E : NaN;
-    if (ast.type === "variable") return x;
+    if (depth > LIMITS.maxAstDepth) throw new Error("Evaluation exceeds the 24-level AST depth maximum.");
+    function finite(value) {
+      if (!Number.isFinite(value)) throw new Error("Domain error: result must be finite.");
+      return value;
+    }
+    if (ast.type === "number") return finite(ast.value);
+    if (ast.type === "constant") return finite(ast.name === "e" ? Math.E : NaN);
+    if (ast.type === "variable") return finite(x);
     if (ast.type === "unary") {
       const value = evaluate(ast.argument, x, depth + 1);
-      return ast.operator === "-" ? -value : value;
+      return finite(ast.operator === "-" ? -value : value);
     }
     if (ast.type === "call") {
       const value = evaluate(ast.argument, x, depth + 1);
@@ -148,28 +156,27 @@
       if (ast.name === "ln" && value <= 0) throw new Error("Domain error: logarithm requires a positive argument.");
       if (ast.name === "tan" && Math.abs(Math.cos(value)) < 1e-12) throw new Error("Domain error: tangent is undefined here.");
       const functions = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, ln: Math.log, exp: Math.exp, abs: Math.abs };
-      return functions[ast.name](value);
+      return finite(functions[ast.name](value));
     }
     const left = evaluate(ast.left, x, depth + 1);
     const right = evaluate(ast.right, x, depth + 1);
-    if (ast.operator === "+") return left + right;
-    if (ast.operator === "-") return left - right;
-    if (ast.operator === "*") return left * right;
+    if (ast.operator === "+") return finite(left + right);
+    if (ast.operator === "-") return finite(left - right);
+    if (ast.operator === "*") return finite(left * right);
     if (ast.operator === "/") {
       if (right === 0) throw new Error("Domain error: division by zero.");
-      return left / right;
+      return finite(left / right);
     }
     if (ast.operator === "^") {
       const value = Math.pow(left, right);
-      if (!Number.isFinite(value)) throw new Error("Domain error: invalid exponentiation.");
-      return value;
+      return finite(value);
     }
     throw new Error("Unknown AST operator.");
   }
 
   function differentiate(ast, steps, depth) {
     depth = depth || 1;
-    if (depth > LIMITS.maxAstDepth) throw new Error("Differentiation exceeds the 64-level AST depth maximum.");
+    if (depth > LIMITS.maxAstDepth) throw new Error("Differentiation exceeds the 24-level AST depth maximum.");
     if (ast.type === "number" || ast.type === "constant") {
       steps.push("The derivative of a constant is 0.");
       return node("number", { value: 0 });
@@ -251,7 +258,15 @@
     let yMax = finite.length ? Math.max.apply(null, finite.map(function (point) { return point.y; })) : 10;
     if (yMin === yMax) { yMin--; yMax++; }
     const sx = function (x) { return left + (x + 10) / 20 * (right - left); };
-    const sy = function (y) { return bottom - (y - yMin) / (yMax - yMin) * (bottom - top); };
+    const yRange = yMax - yMin;
+    const yScale = Math.max(Math.abs(yMin), Math.abs(yMax), 1);
+    const sy = function (y) {
+      const fraction = Number.isFinite(yRange)
+        ? (y - yMin) / yRange
+        : (y / yScale - yMin / yScale) / (yMax / yScale - yMin / yScale);
+      if (!Number.isFinite(fraction)) throw new Error("Graph coordinates must be finite.");
+      return bottom - Math.max(0, Math.min(1, fraction)) * (bottom - top);
+    };
     function line(x1, y1, x2, y2, cls) {
       const element = document.createElementNS(ns, "line");
       element.setAttribute("x1", x1); element.setAttribute("y1", y1); element.setAttribute("x2", x2); element.setAttribute("y2", y2); element.setAttribute("class", cls);
