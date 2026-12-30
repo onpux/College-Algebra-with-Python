@@ -28,3 +28,20 @@ You can easily add more algebra tools, change styles, or expand the logic by edi
 ---
 
 Perfect for learning, teaching, and demonstrating algebra concepts in a web environment—no Python installation required!
+
+## Security and verification
+
+Chart.js is loaded from the pinned `4.5.1` jsDelivr artifact with an SRI
+digest. The rest of the page uses local scripts and styles. No CSV upload or
+remote data processing is performed. The calculator is an educational demo,
+not a computer algebra system; its inline event handlers require migration
+before a strict `script-src 'self'` CSP can be applied.
+
+Run the static markup check with:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+This check verifies the CDN version and integrity attributes; it does not
+exercise equation solving, chart rendering, or browser console behavior.
