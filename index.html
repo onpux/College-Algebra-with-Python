@@ -19,11 +19,12 @@
       <h2 id="expression-title">Expression parser and derivative</h2>
       <label for="expression">Expression in x</label>
       <div class="input-row">
-        <input id="expression" type="text" value="x^2 + 3*x - 4">
+        <input id="expression" type="text" value="x^2 + 3*x - 4" maxlength="512">
         <input id="x-value" type="number" value="2" step="any" aria-label="Value of x">
         <button id="derive" type="button">Analyze</button>
       </div>
       <p id="expression-error" class="error" role="alert"></p>
+      <p>Parser limits: 512 characters, 256 tokens, and 64 AST nesting levels.</p>
       <dl class="analysis-results">
         <div><dt>f(x)</dt><dd id="function-value">-</dd></div>
         <div><dt>f'(x)</dt><dd id="derivative-form">-</dd></div>

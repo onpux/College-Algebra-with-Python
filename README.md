@@ -28,3 +28,5 @@ You can easily add more algebra tools, change styles, or expand the logic by edi
 ---
 
 Perfect for learning, teaching, and demonstrating algebra concepts in a web environment—no Python installation required!
+
+The browser expression parser caps input at 512 characters, 256 tokens, and 64 AST nesting levels. Limit violations are reported as user-facing errors rather than evaluated.

@@ -11,18 +11,31 @@
     return freezeNode(result);
   }
 
+  const LIMITS = Object.freeze({ maxExpressionLength: 512, maxTokens: 256, maxAstDepth: 64 });
+
   function parseExpression(source) {
     if (typeof source !== "string" || !source.trim()) throw new Error("Enter an expression.");
+    if (source.length > LIMITS.maxExpressionLength) {
+      throw new Error("Expression exceeds the 512-character maximum.");
+    }
     let text = source.replace(/\s+/g, "");
     let position = 0;
+    let tokenCount = 0;
+    let expressionDepth = 0;
     function peek() { return text[position]; }
+    function countToken() {
+      tokenCount++;
+      if (tokenCount > LIMITS.maxTokens) throw new Error("Expression exceeds the 256-token maximum.");
+    }
     function consume(value) {
       if (peek() !== value) throw new Error("Expected '" + value + "' at position " + position + ".");
+      countToken();
       position++;
     }
     function parsePrimary() {
       const match = text.slice(position).match(/^(\d*\.?\d+(?:e[+-]?\d+)?|x|pi|e|[a-z]+)/i);
       if (!match) throw new Error("Unexpected symbol at position " + position + ".");
+      countToken();
       position += match[0].length;
       const token = match[0].toLowerCase();
       if (/^\d/.test(token)) return node("number", { value: Number(token) });
@@ -38,10 +51,22 @@
       }
       throw new Error("Unknown symbol '" + token + "'.");
     }
-    function parseExpressionInner() { return parseAdditive(); }
+    function parseExpressionInner() {
+      expressionDepth++;
+      if (expressionDepth > LIMITS.maxAstDepth) {
+        expressionDepth--;
+        throw new Error("Expression exceeds the 64-level nesting maximum.");
+      }
+      try {
+        return parseAdditive();
+      } finally {
+        expressionDepth--;
+      }
+    }
     function parseAdditive() {
       let left = parseMultiplicative();
       while (peek() === "+" || peek() === "-") {
+        countToken();
         const operator = peek(); position++;
         left = node("binary", { operator: operator, left: left, right: parseMultiplicative() });
       }
@@ -50,6 +75,7 @@
     function parseMultiplicative() {
       let left = parseUnary();
       while (peek() === "*" || peek() === "/") {
+        countToken();
         const operator = peek(); position++;
         left = node("binary", { operator: operator, left: left, right: parseUnary() });
       }
@@ -57,6 +83,7 @@
     }
     function parseUnary() {
       if (peek() === "+" || peek() === "-") {
+        countToken();
         const operator = peek(); position++;
         return node("unary", { operator: operator, argument: parseUnary() });
       }
@@ -65,6 +92,7 @@
     function parsePower() {
       let left = parsePrimary();
       if (peek() === "^") {
+        countToken();
         position++;
         left = node("binary", { operator: "^", left: left, right: parseUnary() });
       }
@@ -85,27 +113,45 @@
 
     const ast = parseExpressionInner();
     if (position !== text.length) throw new Error("Unexpected text at position " + position + ".");
+    assertAstDepth(ast);
     return Object.freeze(ast);
   }
 
-  function evaluate(ast, x) {
+  function assertAstDepth(ast) {
+    const stack = [[ast, 1]];
+    while (stack.length) {
+      const entry = stack.pop();
+      const current = entry[0];
+      const depth = entry[1];
+      if (depth > LIMITS.maxAstDepth) throw new Error("Expression exceeds the 64-level AST depth maximum.");
+      if (current.type === "binary") {
+        stack.push([current.left, depth + 1], [current.right, depth + 1]);
+      } else if (current.type === "unary" || current.type === "call") {
+        stack.push([current.argument, depth + 1]);
+      }
+    }
+  }
+
+  function evaluate(ast, x, depth) {
+    depth = depth || 1;
+    if (depth > LIMITS.maxAstDepth) throw new Error("Evaluation exceeds the 64-level AST depth maximum.");
     if (ast.type === "number") return ast.value;
     if (ast.type === "constant") return ast.name === "e" ? Math.E : NaN;
     if (ast.type === "variable") return x;
     if (ast.type === "unary") {
-      const value = evaluate(ast.argument, x);
+      const value = evaluate(ast.argument, x, depth + 1);
       return ast.operator === "-" ? -value : value;
     }
     if (ast.type === "call") {
-      const value = evaluate(ast.argument, x);
+      const value = evaluate(ast.argument, x, depth + 1);
       if (ast.name === "sqrt" && value < 0) throw new Error("Domain error: square root of a negative number.");
       if (ast.name === "ln" && value <= 0) throw new Error("Domain error: logarithm requires a positive argument.");
       if (ast.name === "tan" && Math.abs(Math.cos(value)) < 1e-12) throw new Error("Domain error: tangent is undefined here.");
       const functions = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, ln: Math.log, exp: Math.exp, abs: Math.abs };
       return functions[ast.name](value);
     }
-    const left = evaluate(ast.left, x);
-    const right = evaluate(ast.right, x);
+    const left = evaluate(ast.left, x, depth + 1);
+    const right = evaluate(ast.right, x, depth + 1);
     if (ast.operator === "+") return left + right;
     if (ast.operator === "-") return left - right;
     if (ast.operator === "*") return left * right;
@@ -121,7 +167,9 @@
     throw new Error("Unknown AST operator.");
   }
 
-  function differentiate(ast, steps) {
+  function differentiate(ast, steps, depth) {
+    depth = depth || 1;
+    if (depth > LIMITS.maxAstDepth) throw new Error("Differentiation exceeds the 64-level AST depth maximum.");
     if (ast.type === "number" || ast.type === "constant") {
       steps.push("The derivative of a constant is 0.");
       return node("number", { value: 0 });
@@ -131,13 +179,13 @@
       return node("number", { value: 1 });
     }
     if (ast.type === "unary") {
-      const derivative = differentiate(ast.argument, steps);
+      const derivative = differentiate(ast.argument, steps, depth + 1);
       return ast.operator === "-" ? node("unary", { operator: "-", argument: derivative }) : derivative;
     }
     if (ast.type === "binary") {
       const left = ast.left, right = ast.right;
-      const dl = differentiate(left, steps);
-      const dr = differentiate(right, steps);
+      const dl = differentiate(left, steps, depth + 1);
+      const dr = differentiate(right, steps, depth + 1);
       if (ast.operator === "+") {
         steps.push("Sum rule: (u + v)' = u' + v'.");
         return node("binary", { operator: "+", left: dl, right: dr });
@@ -162,7 +210,7 @@
       }
     }
     if (ast.type === "call") {
-      const innerDerivative = differentiate(ast.argument, steps);
+      const innerDerivative = differentiate(ast.argument, steps, depth + 1);
       if (ast.name === "sin") { steps.push("Chain rule: d/dx sin(u) = cos(u)u'."); return node("binary", { operator: "*", left: node("call", { name: "cos", argument: ast.argument }), right: innerDerivative }); }
       if (ast.name === "cos") { steps.push("Chain rule: d/dx cos(u) = -sin(u)u'."); return node("binary", { operator: "*", left: node("unary", { operator: "-", argument: node("call", { name: "sin", argument: ast.argument }) }), right: innerDerivative }); }
       if (ast.name === "tan") { steps.push("Chain rule: d/dx tan(u) = u'/cos²(u)."); return node("binary", { operator: "/", left: innerDerivative, right: node("binary", { operator: "^", left: node("call", { name: "cos", argument: ast.argument }), right: node("number", { value: 2 }) }) }); }
@@ -218,7 +266,13 @@
     svg.appendChild(path);
   }
 
-  window.AlgebraTools = Object.freeze({ parseExpression: parseExpression, evaluate: evaluate, differentiate: differentiate, format: format });
+  window.AlgebraTools = Object.freeze({
+    LIMITS: LIMITS,
+    parseExpression: parseExpression,
+    evaluate: evaluate,
+    differentiate: differentiate,
+    format: format
+  });
 
   function analyzeExpression() {
     try {
@@ -227,6 +281,7 @@
       if (!Number.isFinite(x)) throw new Error("Enter a finite value for x.");
       const steps = [];
       const derivative = differentiate(ast, steps);
+      assertAstDepth(derivative);
       const value = evaluate(ast, x);
       const derivativeValue = evaluate(derivative, x);
       document.getElementById("function-value").textContent = Number.isFinite(value) ? value.toFixed(6) : "undefined";
