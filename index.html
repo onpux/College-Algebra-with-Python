@@ -1,55 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>College Algebra with Python</title>
-    <link rel="stylesheet" href="algebra_styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>College Algebra Laboratory</title>
+  <link rel="stylesheet" href="algebra_styles.css">
 </head>
 <body>
-    <canvas id="moon-bg"></canvas>
-    <header>
-        <h1>College Algebra with Python</h1>
-        <p>Explore college algebra and Python-inspired visualizations, right in your browser!</p>
-    </header>
-    <main>
-        <section class="card">
-            <h2>Quadratic Function Calculator</h2>
-            <div class="input-row">
-                <input type="number" id="a" placeholder="a (x²)" step="any">
-                <input type="number" id="b" placeholder="b (x)" step="any">
-                <input type="number" id="c" placeholder="c" step="any">
-                <button onclick="solveQuadratic()">Solve and Plot</button>
-            </div>
-            <div id="quad-result" class="result"></div>
-            <canvas id="quad-plot" width="400" height="220"></canvas>
-        </section>
-        <section class="card">
-            <h2>Linear Equation System Simulator</h2>
-            <div class="input-row">
-                <input type="number" id="l-a1" placeholder="a₁" step="any">
-                <input type="number" id="l-b1" placeholder="b₁" step="any">
-                <input type="number" id="l-c1" placeholder="c₁" step="any">
-                <input type="number" id="l-a2" placeholder="a₂" step="any">
-                <input type="number" id="l-b2" placeholder="b₂" step="any">
-                <input type="number" id="l-c2" placeholder="c₂" step="any">
-                <button onclick="solveLinearSystem()">Solve</button>
-            </div>
-            <div id="linear-result" class="result"></div>
-        </section>
-        <section class="card">
-            <h2>Step-by-Step Equation Solver</h2>
-            <div class="input-row">
-                <input type="text" id="step-eq" placeholder="Ex: 2x + 3 = 7">
-                <button onclick="solveStepByStep()">Solve Step by Step</button>
-            </div>
-            <div id="step-result" class="result"></div>
-        </section>
-    </main>
-    <footer>
-        <p>Made with HTML, CSS, and JavaScript. Inspired by algebra and visualization with Python.</p>
-    </footer>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="algebra_app.js"></script>
+  <canvas id="moon-bg" aria-hidden="true"></canvas>
+  <header>
+    <p class="eyebrow">College Algebra with Python</p>
+    <h1>Algebra Laboratory</h1>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="expression-title">
+      <h2 id="expression-title">Expression parser and derivative</h2>
+      <label for="expression">Expression in x</label>
+      <div class="input-row">
+        <input id="expression" type="text" value="x^2 + 3*x - 4" maxlength="200">
+        <input id="x-value" type="number" value="2" step="any" aria-label="Value of x">
+        <button id="derive" type="button">Analyze</button>
+      </div>
+      <p id="expression-error" class="error" role="alert"></p>
+      <p>Parser limits: 200 characters, 128 tokens, and 24 AST nesting levels.</p>
+      <dl class="analysis-results">
+        <div><dt>f(x)</dt><dd id="function-value">-</dd></div>
+        <div><dt>f'(x)</dt><dd id="derivative-form">-</dd></div>
+        <div><dt>f'(x₀)</dt><dd id="derivative-value">-</dd></div>
+      </dl>
+      <div id="derivation-steps" class="steps"></div>
+      <div class="graph-layout">
+        <svg id="function-plot" viewBox="0 0 520 260" role="img" aria-label="Graph of the expression"></svg>
+        <div class="table-wrap">
+          <table>
+            <caption>Values from -10 to 10</caption>
+            <thead><tr><th>x</th><th>f(x)</th></tr></thead>
+            <tbody id="value-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="quadratic-title">
+      <h2 id="quadratic-title">Quadratic Function Calculator</h2>
+      <div class="input-row">
+        <input type="number" id="a" placeholder="a (x²)" step="any">
+        <input type="number" id="b" placeholder="b (x)" step="any">
+        <input type="number" id="c" placeholder="c" step="any">
+        <button id="solve-quadratic" type="button">Solve</button>
+      </div>
+      <div id="quad-result" class="result"></div>
+    </section>
+    <section class="card" aria-labelledby="linear-title">
+      <h2 id="linear-title">Linear Equation System Simulator</h2>
+      <div class="input-row">
+        <input type="number" id="l-a1" placeholder="a1" step="any">
+        <input type="number" id="l-b1" placeholder="b1" step="any">
+        <input type="number" id="l-c1" placeholder="c1" step="any">
+        <input type="number" id="l-a2" placeholder="a2" step="any">
+        <input type="number" id="l-b2" placeholder="b2" step="any">
+        <input type="number" id="l-c2" placeholder="c2" step="any">
+        <button id="solve-linear" type="button">Solve</button>
+      </div>
+      <div id="linear-result" class="result"></div>
+    </section>
+  </main>
+  <footer><p>Local-only recursive-expression and algebra tools.</p></footer>
+  <script src="algebra_app.js"></script>
 </body>
 </html>
